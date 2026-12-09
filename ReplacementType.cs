@@ -8,6 +8,6 @@ namespace Auto_Cleaner
 {
     public  enum ReplacementType
     {
-         Mean, Median, Mode, Min, Max, Zero , Previous , KNN_Imputer
+         Mean, Median, Mode, Min, Max, Zero , Previous , KNN_Imputer , ForWardFill , BackWardFill
     }
 }

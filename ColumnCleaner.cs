@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using static System.Net.WebRequestMethods;
 
 namespace Auto_Cleaner
 {
@@ -41,16 +42,28 @@ namespace Auto_Cleaner
             if (present.Count == 0)
                 throw new InvalidOperationException($"Colonne '{Property.Name}' : aucune valeur pour calculer le remplacement.");
 
+
+             if (method == ReplacementType.KNN_Imputer)
+            {
+
+                ApplyKnnImputer();
+                 
+            }
+            else if (method == ReplacementType.ForWardFill)
+            {
+                ApplyForwardFill(); 
+            }
+            else if (method == ReplacementType.BackWardFill)
+            {
+                ApplyBackwardFill(); 
+            }
             object fill;
+
             if (method == ReplacementType.Mode)
             {
                 fill = present.GroupBy(v => v).OrderByDescending(g => g.Count()).First().Key!;
             }
-            else if (method == ReplacementType.KNN_Imputer)
-            {
-                fill = null; 
-                ApplyKnnImputer(); 
-            }
+          
 
             else
             {
@@ -257,6 +270,55 @@ namespace Auto_Cleaner
         }
 
 
+        public void ApplyForwardFill()
+        {
+            object last = null;
+
+            foreach (var row in _rows)
+            {
+                var value = Property.GetValue(row);
+
+                if (ColumnCleaner.IsMissing(value))
+                {
+                    if (last != null)
+                        Property.SetValue(row, last);   // on réutilise la dernière valeur connue
+                }
+                else
+                {
+                    last = value;                       // on mémorise
+                }
+            }
+        }
+
+
+
+
+
+
+
+
+
+
+        public void ApplyBackwardFill()
+        {
+            object next = null;
+
+            for (int i = _rows.Count - 1; i >= 0; i--)
+            {
+                var value = Property.GetValue(_rows[i]);
+
+                if (ColumnCleaner.IsMissing(value))
+                {
+                    if (next != null)
+                        Property.SetValue(_rows[i], next);   // on réutilise la prochaine valeur connue
+                }
+                else
+                {
+                    next = value;                            // on mémorise
+                }
+            }
+        }
+
         public double Covariance( int columnY, bool sample = true)
         {
             var px = this.Property;
@@ -282,7 +344,7 @@ namespace Auto_Cleaner
         }
         private void Apply(object fill)
         {
-            if (fill == null) return; 
+           
             foreach (var r in _rows)
                 if (IsMissing(Property.GetValue(r)))
                     Property.SetValue(r, fill);
