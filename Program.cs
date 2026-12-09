@@ -77,7 +77,7 @@ Console.WriteLine("Colonne a avant : " + string.Join(", ", rows.Select(r => prop
 
 // 4. Nettoyage
 var cleaner = new IndependantCleaner(rows, type, path);
-cleaner.GetColumn(0).ReplaceNullValueWith(ReplacementType.Mean);
+cleaner.GetColumn(0).ReplaceNullValueWith(ReplacementType.Zero);
 
 // 5. Apres nettoyage
 Console.WriteLine("Nulls apres : " + rows.Count(r => propA.GetValue(r) == null));    // attendu : 0

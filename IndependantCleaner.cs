@@ -21,6 +21,8 @@ namespace Auto_Cleaner
         private readonly string _path;
         private readonly char _sep;
 
+
+        private readonly List<object> _deletedRows;
         public IndependantCleaner(List<object> rows, Type rowType, string path, char sep = ',')
         {
             _rows = rows;
@@ -43,7 +45,7 @@ namespace Auto_Cleaner
         public IndependantCleaner DropRows(int columnIndex)
         {
             var p = GetColumn(columnIndex).Property;
-            _rows.RemoveAll(r => ColumnCleaner.IsMissing(p.GetValue(r)));
+            _deletedRows.AddRange(_rows.Where(r => ColumnCleaner.IsMissing(p.GetValue(r))));
             return this;
         }
 
@@ -60,6 +62,7 @@ namespace Auto_Cleaner
                 var sb = new StringBuilder();
                 foreach (var r in _rows)
                 {
+                    if (_deletedRows.Contains(r)) continue; 
                     sb.Clear();
                     for (int i = 0; i < _props.Length; i++)
                     {
