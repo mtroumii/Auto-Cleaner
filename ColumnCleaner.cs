@@ -78,6 +78,116 @@ namespace Auto_Cleaner
             return _parent;
         }
 
+
+
+        public IndependantCleaner ReplaceNullValueWithBasedOn(int ColumnId, ReplacementType replacementType)
+        {
+            var target = this.Property;                              // colonne A (celle qu'on modifie)
+            var groupProp = _parent.GetColumn(ColumnId).Property;    // colonne de référence (celle passée en paramètre)
+
+            // Cache : une seule valeur calculée par groupe
+            var cache = new Dictionary<object, object>();
+
+            foreach (var row in _rows)
+            {
+                // On ne traite que les valeurs manquantes de la colonne A
+                if (!ColumnCleaner.IsMissing(target.GetValue(row)))
+                    continue;
+
+                var key = groupProp.GetValue(row);
+
+                // Si la colonne de référence est aussi manquante, on ne peut pas déterminer le groupe
+                if (ColumnCleaner.IsMissing(key))
+                    continue;
+
+                if (!cache.TryGetValue(key, out var replacement))
+                {
+                    // Valeurs connues de la colonne A pour les lignes du même groupe
+                    var known = _rows
+                        .Where(t => Equals(groupProp.GetValue(t), key))
+                        .Select(t => target.GetValue(t))
+                        .Where(v => !ColumnCleaner.IsMissing(v))
+                        .ToList();
+
+                    // Calcul selon le type de remplacement (Mean, Median, Mode)
+                    replacement = known.Count > 0
+                        ? ComputeReplacement(known, replacementType, target.PropertyType)
+                        : null;
+
+                    cache[key] = replacement;
+                }
+
+                if (replacement != null)
+                    target.SetValue(row, replacement);
+            }
+
+            return this._parent;
+        }
+
+        private static object ComputeReplacement(List<object> values, ReplacementType type, Type propertyType)
+        {
+            var targetType = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
+
+            switch (type)
+            {
+                case ReplacementType.Mode:
+                    // Fonctionne pour les colonnes numériques et texte
+                    var mode = values.GroupBy(v => v)
+                                     .OrderByDescending(x => x.Count())
+                                     .First().Key;
+                    return Convert.ChangeType(mode, targetType, CultureInfo.InvariantCulture);
+
+                case ReplacementType.Mean:
+                case ReplacementType.Median:
+                    var nums = values
+                        .Select(v => Convert.ToDouble(v, CultureInfo.InvariantCulture))
+                        .OrderBy(x => x)
+                        .ToList();
+
+                    double result;
+                    if (type == ReplacementType.Mean)
+                        result = nums.Average();
+                    else
+                    {
+                        int n = nums.Count;
+                        result = n % 2 == 1 ? nums[n / 2] : (nums[n / 2 - 1] + nums[n / 2]) / 2.0;
+                    }
+
+                    // Si la colonne est un int, on arrondit pour pouvoir l'assigner
+                    if (targetType == typeof(int) || targetType == typeof(long))
+                        result = Math.Round(result);
+
+                    return Convert.ChangeType(result, targetType, CultureInfo.InvariantCulture);
+
+                default:
+                    throw new NotSupportedException($"ReplacementType {type} non géré.");
+            }
+        }
+
+
+        public double Covariance( int columnY, bool sample = true)
+        {
+            var px = this.Property;
+            var py = _parent.GetColumn(columnY).Property;
+
+            // On garde uniquement les lignes où les deux valeurs sont présentes
+            var pairs = _rows
+                .Select(r => (x: px.GetValue(r), y: py.GetValue(r)))
+                .Where(t => !ColumnCleaner.IsMissing(t.x) && !ColumnCleaner.IsMissing(t.y))
+                .Select(t => (x: Convert.ToDouble(t.x), y: Convert.ToDouble(t.y)))
+                .ToList();
+
+            int n = pairs.Count;
+            if (n < (sample ? 2 : 1))
+                return double.NaN; // pas assez de données
+
+            double meanX = pairs.Average(p => p.x);
+            double meanY = pairs.Average(p => p.y);
+
+            double sum = pairs.Sum(p => (p.x - meanX) * (p.y - meanY));
+
+            return sample ? sum / (n - 1) : sum / n;
+        }
         private void Apply(object fill)
         {
             foreach (var r in _rows)
