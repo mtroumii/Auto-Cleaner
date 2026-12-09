@@ -46,6 +46,12 @@ namespace Auto_Cleaner
             {
                 fill = present.GroupBy(v => v).OrderByDescending(g => g.Count()).First().Key!;
             }
+            else if (method == ReplacementType.KNN_Imputer)
+            {
+                fill = null; 
+                ApplyKnnImputer(); 
+            }
+
             else
             {
                 if (!IsNumeric(target))
@@ -60,6 +66,7 @@ namespace Auto_Cleaner
                                                 : (nums[nums.Count / 2 - 1] + nums[nums.Count / 2]) / 2,
                     ReplacementType.Min => nums[0],
                     ReplacementType.Max => nums[^1],
+                    //ReplacementType.KNN_Imputer => 
                     ReplacementType.Zero => 0,
                     _ => throw new NotSupportedException()
                 };
@@ -70,6 +77,28 @@ namespace Auto_Cleaner
             return _parent;
         }
 
+
+        public void ApplyKnnImputer(int k = 3)
+        {
+            var replacements = new List<(object row, object value)>();
+
+            foreach (var row in _rows)
+            {
+                // Seules les lignes dont la colonne courante est manquante sont traitées
+                if (!ColumnCleaner.IsMissing(Property.GetValue(row)))
+                    continue;
+
+                object e = GetKnnValue(_rows.ToArray(), Property, k, row);
+
+                // null = aucun voisin exploitable : la valeur reste manquante
+                if (e != null)
+                    replacements.Add((row, e));
+            }
+
+            // Application à la fin, pour ne pas fausser les voisins pendant le calcul
+            foreach (var (row, value) in replacements)
+                Property.SetValue(row, value);
+        }
         // Remplace les null par une valeur FIXE
         public IndependantCleaner ReplaceNullValueWith(object constant)
         {
@@ -78,7 +107,70 @@ namespace Auto_Cleaner
             return _parent;
         }
 
+        public object GetKnnValue(object[] rows, PropertyInfo target, int k, object actualRow)
+        {
+            // Colonnes numériques, sauf la colonne cible
+            var features =  _parent. GetPropertyInfos()
+                .Where(p => p != target &&
+                            IsNumeric(Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType))
+                .ToList();
 
+            // Moyenne et écart-type par colonne, pour que revenu_annuel n'écrase pas les autres
+            var stats = features.ToDictionary(
+                f => f,
+                f =>
+                {
+                    var vals = rows.Select(r => f.GetValue(r))
+                                   .Where(v => !ColumnCleaner.IsMissing(v))
+                                   .Select(v => Convert.ToDouble(v, CultureInfo.InvariantCulture))
+                                   .ToList();
+                    if (vals.Count == 0) return (mean: 0.0, std: 1.0);
+                    double mean = vals.Average();
+                    double std = Math.Sqrt(vals.Sum(x => (x - mean) * (x - mean)) / Math.Max(1, vals.Count - 1));
+                    return (mean, std: std > 0 ? std : 1.0);
+                });
+
+            // Vecteur normalisé d'une ligne ; NaN pour une valeur manquante
+            double[] ToVector(object row) => features.Select(f =>
+            {
+                var v = f.GetValue(row);
+                return ColumnCleaner.IsMissing(v)
+                    ? double.NaN
+                    : (Convert.ToDouble(v, CultureInfo.InvariantCulture) - stats[f].mean) / stats[f].std;
+            }).ToArray();
+
+            // Distance = ‖A − B‖, en ignorant les colonnes manquantes d'un côté ou de l'autre
+            double Distance(double[] a, double[] b)
+            {
+                double sumSq = 0;
+                int used = 0;
+                for (int i = 0; i < a.Length; i++)
+                {
+                    if (double.IsNaN(a[i]) || double.IsNaN(b[i])) continue;
+                    double d = a[i] - b[i];
+                    sumSq += d * d;
+                    used++;
+                }
+                if (used == 0) return double.PositiveInfinity;
+                return Math.Sqrt(sumSq * a.Length / used);   // compense les colonnes ignorées
+            }
+
+            var actualVector = ToVector(actualRow);
+
+            var nearest = rows
+                .Where(r => !ReferenceEquals(r, actualRow) &&
+                            !ColumnCleaner.IsMissing(target.GetValue(r)))     // voisins avec valeur connue
+                .Select(r => (dist: Distance(actualVector, ToVector(r)), value: target.GetValue(r)))
+                .Where(t => !double.IsInfinity(t.dist))
+                .OrderBy(t => t.dist)                                          // les plus proches d'abord
+                .Take(k)
+                .Select(t => t.value)
+                .ToList();
+
+            if (nearest.Count == 0) return null;
+
+            return ComputeReplacement(nearest, ReplacementType.Mean, target.PropertyType);
+        }
 
         public IndependantCleaner ReplaceNullValueWithBasedOn(int ColumnId, ReplacementType replacementType)
         {
@@ -190,6 +282,7 @@ namespace Auto_Cleaner
         }
         private void Apply(object fill)
         {
+            if (fill == null) return; 
             foreach (var r in _rows)
                 if (IsMissing(Property.GetValue(r)))
                     Property.SetValue(r, fill);

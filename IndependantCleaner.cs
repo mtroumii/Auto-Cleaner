@@ -22,6 +22,8 @@ namespace Auto_Cleaner
         private readonly char _sep;
 
 
+
+
         private readonly HashSet<object> _deletedRows = new(ReferenceEqualityComparer.Instance);
         public IndependantCleaner(List<object> rows, Type rowType, string path, char sep = ',')
         {
@@ -34,6 +36,10 @@ namespace Auto_Cleaner
 
         public int RowCount => _rows.Count;
 
+        public PropertyInfo[] GetPropertyInfos()
+        {
+            return this._props; 
+        }
         public ColumnCleaner GetColumn(int i)
         {
             if (i < 0 || i >= _props.Length)
@@ -88,6 +94,26 @@ namespace Auto_Cleaner
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         public double CalculateNorme(int indexRow)
         {
             if (indexRow < 0 || indexRow >= _rows.Count)
@@ -115,7 +141,7 @@ namespace Auto_Cleaner
 
             return Math.Sqrt(sumOfSquares);
         }
-
+      
         private static bool IsNumeric(Type t) =>
             Type.GetTypeCode(t) is TypeCode.Byte or TypeCode.SByte
                 or TypeCode.Int16 or TypeCode.UInt16
