@@ -22,7 +22,7 @@ namespace Auto_Cleaner
         private readonly char _sep;
 
 
-        private readonly List<object> _deletedRows;
+        private readonly HashSet<object> _deletedRows = new(ReferenceEqualityComparer.Instance);
         public IndependantCleaner(List<object> rows, Type rowType, string path, char sep = ',')
         {
             _rows = rows;
@@ -45,7 +45,7 @@ namespace Auto_Cleaner
         public IndependantCleaner DropRows(int columnIndex)
         {
             var p = GetColumn(columnIndex).Property;
-            _deletedRows.AddRange(_rows.Where(r => ColumnCleaner.IsMissing(p.GetValue(r))));
+            _deletedRows.Add(_rows.Where(r => ColumnCleaner.IsMissing(p.GetValue(r))));
             return this;
         }
 
@@ -85,6 +85,43 @@ namespace Auto_Cleaner
             _ => v.ToString() ?? ""
         };
 
+
+
+
+        public double CalculateNorme(int indexRow)
+        {
+            if (indexRow < 0 || indexRow >= _rows.Count)
+                throw new ArgumentOutOfRangeException(nameof(indexRow));
+
+            var row = _rows[indexRow];
+            double sumOfSquares = 0;
+
+            foreach (var p in _props)
+            {
+                // On ignore les colonnes non numériques (string, string?, bool, etc.)
+                var type = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
+                if (!IsNumeric(type))
+                    continue;
+
+                var value = p.GetValue(row);
+
+                // On ignore les valeurs manquantes
+                if (ColumnCleaner.IsMissing(value))
+                    continue;
+
+                double x = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                sumOfSquares += x * x;
+            }
+
+            return Math.Sqrt(sumOfSquares);
+        }
+
+        private static bool IsNumeric(Type t) =>
+            Type.GetTypeCode(t) is TypeCode.Byte or TypeCode.SByte
+                or TypeCode.Int16 or TypeCode.UInt16
+                or TypeCode.Int32 or TypeCode.UInt32
+                or TypeCode.Int64 or TypeCode.UInt64
+                or TypeCode.Single or TypeCode.Double or TypeCode.Decimal;
         private string Escape(string s) =>
             s.IndexOfAny(new[] { _sep, '"', '\n', '\r' }) >= 0
                 ? "\"" + s.Replace("\"", "\"\"") + "\""

@@ -195,8 +195,12 @@ namespace Auto_Cleaner
                     Property.SetValue(r, fill);
         }
 
-        internal static bool IsMissing(object? v) =>
-            v == null || (v is string s && string.IsNullOrWhiteSpace(s));
+        internal static bool IsMissing(object? value) =>
+      
+    value is null
+    || value is DBNull
+    || (value is string s && string.IsNullOrWhiteSpace(s))
+    || (value is double d && double.IsNaN(d));
 
         private static bool IsNumeric(Type t) => Type.GetTypeCode(t) is
             TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16 or

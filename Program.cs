@@ -70,12 +70,12 @@ var types = new List<Type>
 {
     typeof(double?), // age_client
     typeof(double?), // revenu_annuel
-    typeof(double?), // montant_transaction
-    typeof(double?), // temps_traitement_min
-    typeof(double?), // poids_colis_kg
-    typeof(double?), // distance_livraison_km
-    typeof(double?), // score_satisfaction
-    typeof(string),  // segment_client
+    //typeof(double?), // montant_transaction
+    //typeof(double?), // temps_traitement_min
+    //typeof(double?), // poids_colis_kg
+    //typeof(double?), // distance_livraison_km
+    //typeof(double?), // score_satisfaction
+    //typeof(string),  // segment_client
     typeof(string)   // type_envoi
 };
 
@@ -107,13 +107,26 @@ List<object> rows = CsvClassBuilder.Load(path, type);
 
 IndependantCleaner independantCleaner = new IndependantCleaner(rows, type, path);
 
-var AgeColumn = independantCleaner.GetColumn(0);
-double Covariance = AgeColumn.Covariance(1);
 
-Console.WriteLine($"The Covariance is : {Covariance}");
+//var AgeProp = type.GetProperty("age_client");
+//var RevenueProp = type.GetProperty("revenu_annuel");
+
+//Console.WriteLine("Nulls apres : " + rows.Count(r => RevenueProp.GetValue(r) == null));
 
 
+//var RevenueClumn = independantCleaner.GetColumn(1);
+// RevenueClumn.ReplaceNullValueWithBasedOn(2,ReplacementType.Mean).Save();
 
+
+//Console.WriteLine("Nulls After Cleaning  : " + rows.Count(r => RevenueProp.GetValue(r) == null));
+
+
+//Console.WriteLine("================================================");
+//Console.WriteLine("Calculating The Norme Of Each Row");
+for(int i = 0;  i < 5; i++ )
+{
+    Console.WriteLine($"The Norme Of The  {i+1} eme Row is : {independantCleaner.CalculateNorme(i)}");
+}
 
 
 
