@@ -69,6 +69,8 @@ namespace Auto_Cleaner
                 foreach (var r in _rows)
                 {
                     if (_deletedRows.Contains(r)) continue; 
+
+
                     sb.Clear();
                     for (int i = 0; i < _props.Length; i++)
                     {

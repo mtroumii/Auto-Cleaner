@@ -20,6 +20,9 @@ namespace Auto_Cleaner
             _parent = parent; _rows = rows; Property = prop;
         }
 
+
+
+
         // Remplace les null par une valeur CALCULEE selon la methode choisie
         public IndependantCleaner ReplaceNullValueWith(ReplacementType method)
         {
